@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SmartHome HVAC</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273449;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 28px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--card);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand strong { font-size: 16px; letter-spacing: 0.2px; }
+    .brand span { font-size: 11px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .pill.online {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+    .icon-btn {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      width: 36px;
+      height: 36px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .tabs {
+      position: sticky;
+      top: 65px;
+      z-index: 15;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      padding: 12px 4px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      transition: 0.2s;
+    }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      font-weight: 700;
+    }
+    .page { display: none; padding: 14px; max-width: 540px; margin: 0 auto; }
+    .page.active { display: block; }
+    .alert-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      padding: 12px 14px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .alert-banner.show { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-head h3 { margin: 0; font-size: 16px; }
+    .sub-tag {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--card-2);
+      padding: 3px 8px;
+      border-radius: 8px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .metric-box {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .metric-val { font-size: 26px; font-weight: 700; color: var(--accent); }
+    .metric-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .badge.ok { color: #86efac; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
+    .badge.warn { color: #fde68a; border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.15); }
+    .badge.danger { color: #fecaca; border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.22); }
+    .badge.info { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-top: 1px solid rgba(51, 65, 85, 0.6);
+    }
+    .row:first-of-type { border-top: none; }
+    .row-info strong { display: block; font-size: 14px; }
+    .row-info span { font-size: 12px; color: var(--muted); }
+    .switch {
+      position: relative;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #475569;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    input:checked + .slider { background: var(--accent-dark); }
+    input:checked + .slider:before { transform: translateX(22px); }
+    .temp-ctrl {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 8px;
+    }
+    .temp-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    .mode-group {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .mode-btn {
+      padding: 8px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: var(--accent-dark);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .room-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .room-switch button {
+      padding: 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .room-switch button.active {
+      background: var(--accent-dark);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    /* Schedule Block */
+    .sched-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .sched-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .sched-header strong {
+      font-size: 14px;
+      color: var(--text);
+    }
+    .sched-header span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .sched-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .sched-left {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .sched-right {
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sched-right label {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .time-input {
+      width: 100%;
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--accent);
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+      color-scheme: dark;
+    }
+    .btn-save-sched {
+      width: 100%;
+      padding: 8px 6px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-save-sched:active { opacity: 0.85; }
+    .sched-left .mode-group { margin-top: 8px; gap: 4px; }
+    .sched-left .mode-btn { padding: 6px 2px; font-size: 11px; }
+
+    /* Settings Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 17px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .btn {
+      padding: 11px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent-dark); color: #fff; }
+    .btn-secondary { background: var(--card-2); color: var(--text); }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0284c7;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.25s;
+      z-index: 60;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong>SmartHome HVAC</strong>
+      <span>Căn hộ 100m² • MQTT IoT</span>
+    </div>
+    <div class="header-right">
+      <span id="connStatus" class="pill">Chưa kết nối</span>
+      <button class="icon-btn" onclick="openSettings()" title="Cài đặt MQTT">⚙️</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" onclick="openTab('living', this)">P. Khách</div>
+    <div class="tab" onclick="openTab('bedroom', this)">P. Ngủ</div>
+    <div class="tab" onclick="openTab('kitchen', this)">P. Bếp</div>
+    <div class="tab" onclick="openTab('bath', this)">P. Tắm</div>
+  </div>
+
+  <!-- PHONG KHACH -->
+  <div id="living" class="page active">
+    <div id="living_alert" class="alert-banner">⚠️ Cảnh báo: Cửa phòng khách đang mở khi điều hòa hoạt động!</div>
+    <div class="card">
+      <div class="card-head">
+        <h3>Phòng Khách (35 m²)</h3>
+        <span class="sub-tag">Gateway ESP32</span>
+      </div>
+      <div class="metrics">
+        <div class="metric-box"><div id="living_temp" class="metric-val">27.5°C</div><div class="metric-lbl">Nhiệt độ phòng</div></div>
+        <div class="metric-box"><div id="living_hum" class="metric-val">62%</div><div class="metric-lbl">Độ ẩm</div></div>
+      </div>
+      <div class="badges">
+        <span id="living_out" class="badge info">☀️ Ngoài trời: 34.0°C</span>
+        <span id="living_pir" class="badge ok">👤 Có người</span>
+        <span id="living_door" class="badge ok">🚪 Cửa đóng</span>
+      </div>
+
+      <div class="row">
+        <div class="row-info"><strong>Điều hòa phòng khách</strong><span>Điều khiển qua hồng ngoại IR</span></div>
+        <label class="switch"><input type="checkbox" id="living_ac" onchange="publishLiving()"><span class="slider"></span></label>
+      </div>
+      <div class="row">
+        <div class="row-info"><strong>Chế độ tự động (Auto)</strong><span>Chống sốc nhiệt &amp; tự tắt khi vắng &gt; 15p</span></div>
+        <label class="switch"><input type="checkbox" id="living_auto" checked onchange="publishLiving()"><span class="slider"></span></label>
+      </div>
+
+      <div class="temp-ctrl">
+        <div class="temp-head"><span>Nhiệt độ cài đặt</span><strong id="living_set_val">25°C</strong></div>
+        <input type="range" id="living_set" min="16" max="30" value="25" oninput="updateVal('living_set_val', this.value + '°C')" onchange="publishLiving()" />
+        <div class="mode-group" id="living_modes">
+          <button class="mode-btn active" onclick="setMode('living', 'cool', this)">Cool</button>
+          <button class="mode-btn" onclick="setMode('living', 'dry', this)">Dry</button>
+          <button class="mode-btn" onclick="setMode('living', 'fan', this)">Fan</button>
+          <button class="mode-btn" onclick="setMode('living', 'auto', this)">Auto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lap lich Phong Khach -->
+    <div class="sched-card">
+      <div class="sched-header">
+        <div>
+          <strong>⏰ Lập lịch Phòng Khách</strong>
+          <span>Tự động áp dụng mức nhiệt &amp; chế độ theo giờ</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="living_sched_en" onchange="saveSchedule('living')"><span class="slider"></span></label>
+      </div>
+      <div class="sched-grid">
+        <div class="sched-left">
+          <div class="temp-head"><span>Nhiệt độ hẹn</span><strong id="living_sched_temp_val">26°C</strong></div>
+          <input type="range" id="living_sched_temp" min="16" max="30" value="26" oninput="updateVal('living_sched_temp_val', this.value + '°C')" />
+          <div class="mode-group" id="living_sched_modes">
+            <button class="mode-btn active" onclick="setSchedMode('living', 'cool', this)">Cool</button>
+            <button class="mode-btn" onclick="setSchedMode('living', 'dry', this)">Dry</button>
+            <button class="mode-btn" onclick="setSchedMode('living', 'fan', this)">Fan</button>
+            <button class="mode-btn" onclick="setSchedMode('living', 'auto', this)">Auto</button>
+          </div>
+        </div>
+        <div class="sched-right">
+          <label for="living_sched_time">Giờ kích hoạt</label>
+          <input type="time" id="living_sched_time" class="time-input" value="18:00" />
+          <button class="btn-save-sched" onclick="saveSchedule('living')">Lưu lịch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHONG NGU -->
+  <div id="bedroom" class="page">
+    <div class="room-switch">
+      <button id="btn_bed1" class="active" onclick="selectBedroom('bed1')">Phòng ngủ 1 (15m²)</button>
+      <button id="btn_bed2" onclick="selectBedroom('bed2')">Phòng ngủ 2 (15m²)</button>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h3 id="bed_title">Phòng Ngủ 1</h3>
+        <span class="sub-tag">Node ESP32-C3</span>
+      </div>
+      <div class="metrics">
+        <div class="metric-box"><div id="bed_temp" class="metric-val">25.8°C</div><div class="metric-lbl">Nhiệt độ</div></div>
+        <div class="metric-box"><div id="bed_hum" class="metric-val">60%</div><div class="metric-lbl">Độ ẩm</div></div>
+      </div>
+      <div class="badges">
+        <span id="bed_pir" class="badge ok">👤 Có người</span>
+        <span id="bed_door" class="badge ok">🚪 Cửa đóng</span>
+      </div>
+
+      <div class="row">
+        <div class="row-info"><strong>Điều hòa phòng ngủ</strong><span>Phát lệnh IR tại chỗ</span></div>
+        <label class="switch"><input type="checkbox" id="bed_ac" onchange="publishBedroom()"><span class="slider"></span></label>
+      </div>
+      <div class="row">
+        <div class="row-info"><strong>Smart Sleep Mode</strong><span>Tự tăng 25°C → 27–28°C về rạng sáng</span></div>
+        <label class="switch"><input type="checkbox" id="bed_sleep" onchange="publishBedroom()"><span class="slider"></span></label>
+      </div>
+
+      <div class="temp-ctrl">
+        <div class="temp-head"><span>Nhiệt độ cài đặt</span><strong id="bed_set_val">25°C</strong></div>
+        <input type="range" id="bed_set" min="16" max="30" value="25" oninput="updateVal('bed_set_val', this.value + '°C')" onchange="publishBedroom()" />
+        <div class="mode-group" id="bed_modes">
+          <button class="mode-btn active" data-mode="cool" onclick="setMode('bed', 'cool', this)">Cool</button>
+          <button class="mode-btn" data-mode="dry" onclick="setMode('bed', 'dry', this)">Dry</button>
+          <button class="mode-btn" data-mode="fan" onclick="setMode('bed', 'fan', this)">Fan</button>
+          <button class="mode-btn" data-mode="auto" onclick="setMode('bed', 'auto', this)">Auto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lap lich Phong Ngu -->
+    <div class="sched-card">
+      <div class="sched-header">
+        <div>
+          <strong id="bed_sched_title">⏰ Lập lịch Phòng Ngủ 1</strong>
+          <span>Tự động bật/chỉnh nhiệt độ theo khung giờ ngủ</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="bed_sched_en" onchange="saveSchedule('bed')"><span class="slider"></span></label>
+      </div>
+      <div class="sched-grid">
+        <div class="sched-left">
+          <div class="temp-head"><span>Nhiệt độ hẹn</span><strong id="bed_sched_temp_val">25°C</strong></div>
+          <input type="range" id="bed_sched_temp" min="16" max="30" value="25" oninput="updateVal('bed_sched_temp_val', this.value + '°C')" />
+          <div class="mode-group" id="bed_sched_modes">
+            <button class="mode-btn active" data-mode="cool" onclick="setSchedMode('bed', 'cool', this)">Cool</button>
+            <button class="mode-btn" data-mode="dry" onclick="setSchedMode('bed', 'dry', this)">Dry</button>
+            <button class="mode-btn" data-mode="fan" onclick="setSchedMode('bed', 'fan', this)">Fan</button>
+            <button class="mode-btn" data-mode="auto" onclick="setSchedMode('bed', 'auto', this)">Auto</button>
+          </div>
+        </div>
+        <div class="sched-right">
+          <label for="bed_sched_time">Giờ kích hoạt</label>
+          <input type="time" id="bed_sched_time" class="time-input" value="22:00" />
+          <button class="btn-save-sched" onclick="saveSchedule('bed')">Lưu lịch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHONG BEP -->
+  <div id="kitchen" class="page">
+    <div id="kitchen_alert" class="alert-banner">🚨 CẢNH BÁO KHẨN CẤP: Phát hiện khói / khí dễ cháy tại phòng bếp!</div>
+    <div class="card">
+      <div class="card-head">
+        <h3>Phòng Bếp (20 m²)</h3>
+        <span class="sub-tag">Node ESP32-C3 + MQ-2</span>
+      </div>
+      <div class="metrics">
+        <div class="metric-box"><div id="kitchen_temp" class="metric-val">30.2°C</div><div class="metric-lbl">Nhiệt độ</div></div>
+        <div class="metric-box"><div id="kitchen_hum" class="metric-val">56%</div><div class="metric-lbl">Độ ẩm</div></div>
+      </div>
+      <div class="badges">
+        <span id="kitchen_gas" class="badge ok">🛡️ Khí/Khói: An toàn</span>
+        <span id="kitchen_pir" class="badge">👤 Không có người</span>
+      </div>
+
+      <div class="row">
+        <div class="row-info"><strong>Quạt hút mùi (Relay 1)</strong><span>Tự bật khi &gt; 32°C hoặc có khói</span></div>
+        <label class="switch"><input type="checkbox" id="kitchen_fan" onchange="publishKitchen()"><span class="slider"></span></label>
+      </div>
+      <div class="row">
+        <div class="row-info"><strong>Phun sương bù ẩm (Relay 2)</strong><span>Tự bật khi độ ẩm &lt; 45% RH</span></div>
+        <label class="switch"><input type="checkbox" id="kitchen_mist" onchange="publishKitchen()"><span class="slider"></span></label>
+      </div>
+      <div class="row">
+        <div class="row-info"><strong>Điều hòa phòng bếp</strong><span>Điều khiển hồng ngoại IR</span></div>
+        <label class="switch"><input type="checkbox" id="kitchen_ac" onchange="publishKitchen()"><span class="slider"></span></label>
+      </div>
+
+      <div class="temp-ctrl">
+        <div class="temp-head"><span>Nhiệt độ cài đặt</span><strong id="kitchen_set_val">26°C</strong></div>
+        <input type="range" id="kitchen_set" min="16" max="30" value="26" oninput="updateVal('kitchen_set_val', this.value + '°C')" onchange="publishKitchen()" />
+        <div class="mode-group" id="kitchen_modes">
+          <button class="mode-btn active" onclick="setMode('kitchen', 'cool', this)">Cool</button>
+          <button class="mode-btn" onclick="setMode('kitchen', 'dry', this)">Dry</button>
+          <button class="mode-btn" onclick="setMode('kitchen', 'fan', this)">Fan</button>
+          <button class="mode-btn" onclick="setMode('kitchen', 'auto', this)">Auto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lap lich Phong Bep -->
+    <div class="sched-card">
+      <div class="sched-header">
+        <div>
+          <strong>⏰ Lập lịch Phòng Bếp</strong>
+          <span>Hẹn giờ làm mát trước khung giờ nấu ăn</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="kitchen_sched_en" onchange="saveSchedule('kitchen')"><span class="slider"></span></label>
+      </div>
+      <div class="sched-grid">
+        <div class="sched-left">
+          <div class="temp-head"><span>Nhiệt độ hẹn</span><strong id="kitchen_sched_temp_val">26°C</strong></div>
+          <input type="range" id="kitchen_sched_temp" min="16" max="30" value="26" oninput="updateVal('kitchen_sched_temp_val', this.value + '°C')" />
+          <div class="mode-group" id="kitchen_sched_modes">
+            <button class="mode-btn active" onclick="setSchedMode('kitchen', 'cool', this)">Cool</button>
+            <button class="mode-btn" onclick="setSchedMode('kitchen', 'dry', this)">Dry</button>
+            <button class="mode-btn" onclick="setSchedMode('kitchen', 'fan', this)">Fan</button>
+            <button class="mode-btn" onclick="setSchedMode('kitchen', 'auto', this)">Auto</button>
+          </div>
+        </div>
+        <div class="sched-right">
+          <label for="kitchen_sched_time">Giờ kích hoạt</label>
+          <input type="time" id="kitchen_sched_time" class="time-input" value="17:30" />
+          <button class="btn-save-sched" onclick="saveSchedule('kitchen')">Lưu lịch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHONG TAM -->
+  <div id="bath" class="page">
+    <div class="card">
+      <div class="card-head">
+        <h3>Phòng Tắm (15 m²)</h3>
+        <span class="sub-tag">Node ESP32-C3</span>
+      </div>
+      <div class="metrics">
+        <div class="metric-box"><div id="bath_temp" class="metric-val">28.0°C</div><div class="metric-lbl">Nhiệt độ</div></div>
+        <div class="metric-box"><div id="bath_hum" class="metric-val">74%</div><div class="metric-lbl">Độ ẩm</div></div>
+      </div>
+      <div class="badges">
+        <span id="bath_pir" class="badge">👤 Phòng trống</span>
+        <span class="badge">💧 Tự hút ẩm khi &gt; 80%</span>
+      </div>
+
+      <div class="row">
+        <div class="row-info"><strong>Quạt thông gió phòng tắm</strong><span>Relay 5V • Tự ngắt khi &lt; 70% RH</span></div>
+        <label class="switch"><input type="checkbox" id="bath_fan" onchange="publishBath()"><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <!-- Lap lich Phong Tam -->
+    <div class="sched-card">
+      <div class="sched-header">
+        <div>
+          <strong>⏰ Lập lịch Phòng Tắm</strong>
+          <span>Cài đặt lịch vận hành &amp; chế độ theo giờ</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="bath_sched_en" onchange="saveSchedule('bath')"><span class="slider"></span></label>
+      </div>
+      <div class="sched-grid">
+        <div class="sched-left">
+          <div class="temp-head"><span>Nhiệt độ hẹn</span><strong id="bath_sched_temp_val">26°C</strong></div>
+          <input type="range" id="bath_sched_temp" min="16" max="30" value="26" oninput="updateVal('bath_sched_temp_val', this.value + '°C')" />
+          <div class="mode-group" id="bath_sched_modes">
+            <button class="mode-btn active" onclick="setSchedMode('bath', 'cool', this)">Cool</button>
+            <button class="mode-btn" onclick="setSchedMode('bath', 'dry', this)">Dry</button>
+            <button class="mode-btn" onclick="setSchedMode('bath', 'fan', this)">Fan</button>
+            <button class="mode-btn" onclick="setSchedMode('bath', 'auto', this)">Auto</button>
+          </div>
+        </div>
+        <div class="sched-right">
+          <label for="bath_sched_time">Giờ kích hoạt</label>
+          <input type="time" id="bath_sched_time" class="time-input" value="19:00" />
+          <button class="btn-save-sched" onclick="saveSchedule('bath')">Lưu lịch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Cấu hình MQTT (EMQX Cloud)</h3>
+      <div class="field">
+        <label>Broker Host (không gồm wss://)</label>
+        <input id="cfg_host" placeholder="vd: abc123.ala.asia-southeast1.emqxsl.com" />
+      </div>
+      <div class="field">
+        <label>Cổng WebSocket TLS (WSS)</label>
+        <input id="cfg_port" value="8884" type="number" />
+      </div>
+      <div class="field">
+        <label>Username</label>
+        <input id="cfg_user" placeholder="android_app" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input id="cfg_pass" type="password" placeholder="Nhập mật khẩu MQTT" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeSettings()">Đóng</button>
+        <button class="btn btn-primary" onclick="saveSettings()">Lưu &amp; Kết nối</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Đã gửi lệnh</div>
+
+  <script>
+    let client = null;
+    let currentBed = 'bed1';
+
+    const state = {
+      livingMode: 'cool',
+      kitchenMode: 'cool',
+      bed1: { temp: 25.8, hum: 60, pir: 1, door: 0, ac: 0, setTemp: 25, mode: 'cool', sleep: 0 },
+      bed2: { temp: 27.0, hum: 63, pir: 0, door: 0, ac: 0, setTemp: 26, mode: 'cool', sleep: 0 },
+      schedules: {
+        living:  { enabled: 0, time: '18:00', temp: 26, mode: 'cool' },
+        bed1:    { enabled: 0, time: '22:00', temp: 25, mode: 'cool' },
+        bed2:    { enabled: 0, time: '22:30', temp: 26, mode: 'cool' },
+        kitchen: { enabled: 0, time: '17:30', temp: 26, mode: 'cool' },
+        bath:    { enabled: 0, time: '19:00', temp: 26, mode: 'auto' }
+      }
+    };
+
+    // Khoi phuc lich da luu trong localStorage
+    try {
+      const savedSched = JSON.parse(localStorage.getItem('smarthome_schedules') || 'null');
+      if (savedSched) {
+        Object.keys(state.schedules).forEach(k => {
+          if (savedSched[k]) state.schedules[k] = { ...state.schedules[k], ...savedSched[k] };
+        });
+      }
+    } catch (e) {}
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    function openTab(id, el) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      el.classList.add('active');
+    }
+
+    function updateVal(id, val) {
+      document.getElementById(id).textContent = val;
+    }
+
+    function highlightModeButtons(containerId, mode) {
+      document.querySelectorAll(`#${containerId} .mode-btn`).forEach(btn => {
+        const m = (btn.dataset.mode || btn.textContent).toLowerCase();
+        btn.classList.toggle('active', m === mode);
+      });
+    }
+
+    function setMode(room, mode, btn) {
+      if (room === 'living') {
+        state.livingMode = mode;
+        highlightModeButtons('living_modes', mode);
+        publishLiving();
+      } else if (room === 'bed') {
+        state[currentBed].mode = mode;
+        highlightModeButtons('bed_modes', mode);
+        publishBedroom();
+      } else if (room === 'kitchen') {
+        state.kitchenMode = mode;
+        highlightModeButtons('kitchen_modes', mode);
+        publishKitchen();
+      }
+    }
+
+    function setSchedMode(room, mode, btn) {
+      const key = room === 'bed' ? currentBed : room;
+      state.schedules[key].mode = mode;
+      highlightModeButtons(`${room}_sched_modes`, mode);
+    }
+
+    function renderScheduleUI(room) {
+      const key = room === 'bed' ? currentBed : room;
+      const sc = state.schedules[key];
+      document.getElementById(`${room}_sched_en`).checked = !!sc.enabled;
+      document.getElementById(`${room}_sched_temp`).value = sc.temp;
+      document.getElementById(`${room}_sched_temp_val`).textContent = sc.temp + '°C';
+      document.getElementById(`${room}_sched_time`).value = sc.time;
+      highlightModeButtons(`${room}_sched_modes`, sc.mode);
+    }
+
+    function saveSchedule(room) {
+      const key = room === 'bed' ? currentBed : room;
+      const sc = state.schedules[key];
+      sc.enabled = document.getElementById(`${room}_sched_en`).checked ? 1 : 0;
+      sc.temp = Number(document.getElementById(`${room}_sched_temp`).value);
+      sc.time = document.getElementById(`${room}_sched_time`).value || '18:00';
+      localStorage.setItem('smarthome_schedules', JSON.stringify(state.schedules));
+
+      if (room === 'living') publishLiving(true);
+      else if (room === 'bed') publishBedroom(true);
+      else if (room === 'kitchen') publishKitchen(true);
+      else if (room === 'bath') publishBath(true);
+    }
+
+    function selectBedroom(id) {
+      currentBed = id;
+      document.getElementById('btn_bed1').classList.toggle('active', id === 'bed1');
+      document.getElementById('btn_bed2').classList.toggle('active', id === 'bed2');
+      document.getElementById('bed_title').textContent = id === 'bed1' ? 'Phòng Ngủ 1' : 'Phòng Ngủ 2';
+      document.getElementById('bed_sched_title').textContent = id === 'bed1' ? '⏰ Lập lịch Phòng Ngủ 1' : '⏰ Lập lịch Phòng Ngủ 2';
+      renderBedroom();
+    }
+
+    function renderBedroom() {
+      const d = state[currentBed];
+      document.getElementById('bed_temp').textContent = d.temp + '°C';
+      document.getElementById('bed_hum').textContent = d.hum + '%';
+      document.getElementById('bed_ac').checked = !!d.ac;
+      document.getElementById('bed_sleep').checked = !!d.sleep;
+      document.getElementById('bed_set').value = d.setTemp;
+      document.getElementById('bed_set_val').textContent = d.setTemp + '°C';
+      highlightModeButtons('bed_modes', d.mode || 'cool');
+
+      const pirEl = document.getElementById('bed_pir');
+      pirEl.textContent = d.pir ? '👤 Có người' : '👤 Phòng trống';
+      pirEl.className = 'badge ' + (d.pir ? 'ok' : '');
+      const doorEl = document.getElementById('bed_door');
+      doorEl.textContent = d.door ? '🚪 Cửa mở' : '🚪 Cửa đóng';
+      doorEl.className = 'badge ' + (d.door ? 'warn' : 'ok');
+
+      renderScheduleUI('bed');
+    }
+
+    function publishCmd(topic, payloadObj, customMsg) {
+      if (client && client.connected) {
+        client.publish(topic, JSON.stringify(payloadObj), { qos: 1 });
+        showToast(customMsg || 'Đã gửi lệnh tới hệ thống');
+      } else {
+        showToast(customMsg ? customMsg + ' (Offline)' : 'Chế độ xem thử (Chưa kết nối MQTT)');
+      }
+    }
+
+    function publishLiving(isSched) {
+      publishCmd('smarthome/living/cmd', {
+        ac: document.getElementById('living_ac').checked ? 1 : 0,
+        auto: document.getElementById('living_auto').checked ? 1 : 0,
+        setTemp: Number(document.getElementById('living_set').value),
+        mode: state.livingMode,
+        schedule: state.schedules.living
+      }, isSched ? `Đã lưu lịch P. Khách (${state.schedules.living.time})` : null);
+    }
+
+    function publishBedroom(isSched) {
+      const d = state[currentBed];
+      d.ac = document.getElementById('bed_ac').checked ? 1 : 0;
+      d.sleep = document.getElementById('bed_sleep').checked ? 1 : 0;
+      d.setTemp = Number(document.getElementById('bed_set').value);
+      publishCmd('smarthome/' + currentBed + '/cmd', {
+        ac: d.ac,
+        sleep: d.sleep,
+        setTemp: d.setTemp,
+        mode: d.mode,
+        schedule: state.schedules[currentBed]
+      }, isSched ? `Đã lưu lịch ${currentBed === 'bed1' ? 'P. Ngủ 1' : 'P. Ngủ 2'} (${state.schedules[currentBed].time})` : null);
+    }
+
+    function publishKitchen(isSched) {
+      publishCmd('smarthome/kitchen/cmd', {
+        fan: document.getElementById('kitchen_fan').checked ? 1 : 0,
+        mist: document.getElementById('kitchen_mist').checked ? 1 : 0,
+        ac: document.getElementById('kitchen_ac').checked ? 1 : 0,
+        setTemp: Number(document.getElementById('kitchen_set').value),
+        mode: state.kitchenMode,
+        schedule: state.schedules.kitchen
+      }, isSched ? `Đã lưu lịch P. Bếp (${state.schedules.kitchen.time})` : null);
+    }
+
+    function publishBath(isSched) {
+      publishCmd('smarthome/bath/cmd', {
+        fan: document.getElementById('bath_fan').checked ? 1 : 0,
+        schedule: state.schedules.bath
+      }, isSched ? `Đã lưu lịch P. Tắm (${state.schedules.bath.time})` : null);
+    }
+
+    function setConnUI(online, text) {
+      const el = document.getElementById('connStatus');
+      el.textContent = text;
+      el.classList.toggle('online', online);
+    }
+
+    function connectMQTT() {
+      const cfg = JSON.parse(localStorage.getItem('mqtt_cfg') || '{}');
+      if (!cfg.host) {
+        setConnUI(false, 'Chưa cấu hình');
+        return;
+      }
+      if (client) {
+        try { client.end(true); } catch (e) {}
+      }
+      const url = `wss://${cfg.host}:${cfg.port || 8884}/mqtt`;
+      setConnUI(false, 'Đang kết nối...');
+      client = mqtt.connect(url, {
+        username: cfg.user || '',
+        password: cfg.pass || '',
+        reconnectPeriod: 4000,
+        connectTimeout: 8000
+      });
+
+      client.on('connect', () => {
+        setConnUI(true, 'Đã kết nối');
+        client.subscribe('smarthome/+/status');
+        showToast('Kết nối MQTT thành công');
+      });
+
+      client.on('offline', () => setConnUI(false, 'Mất kết nối'));
+      client.on('error', () => setConnUI(false, 'Lỗi kết nối'));
+
+      client.on('message', (topic, message) => {
+        try {
+          const d = JSON.parse(message.toString());
+          if (topic === 'smarthome/living/status') {
+            if (d.temp !== undefined) document.getElementById('living_temp').textContent = d.temp + '°C';
+            if (d.hum !== undefined) document.getElementById('living_hum').textContent = d.hum + '%';
+            if (d.outTemp !== undefined) document.getElementById('living_out').textContent = '☀️ Ngoài trời: ' + d.outTemp + '°C';
+            if (d.ac !== undefined) document.getElementById('living_ac').checked = !!d.ac;
+            if (d.setTemp !== undefined) {
+              document.getElementById('living_set').value = d.setTemp;
+              document.getElementById('living_set_val').textContent = d.setTemp + '°C';
+            }
+            if (d.mode) {
+              state.livingMode = d.mode;
+              highlightModeButtons('living_modes', d.mode);
+            }
+            const pirEl = document.getElementById('living_pir');
+            pirEl.textContent = d.pir ? '👤 Có người' : '👤 Phòng trống';
+            pirEl.className = 'badge ' + (d.pir ? 'ok' : '');
+            const doorEl = document.getElementById('living_door');
+            doorEl.textContent = d.door ? '🚪 Cửa đang mở' : '🚪 Cửa đóng';
+            doorEl.className = 'badge ' + (d.door ? 'warn' : 'ok');
+            document.getElementById('living_alert').classList.toggle('show', !!(d.ac && d.door));
+          } else if (topic === 'smarthome/bed1/status' || topic === 'smarthome/bed2/status') {
+            const key = topic.includes('bed1') ? 'bed1' : 'bed2';
+            state[key] = { ...state[key], ...d };
+            if (currentBed === key) renderBedroom();
+          } else if (topic === 'smarthome/kitchen/status') {
+            if (d.temp !== undefined) document.getElementById('kitchen_temp').textContent = d.temp + '°C';
+            if (d.hum !== undefined) document.getElementById('kitchen_hum').textContent = d.hum + '%';
+            if (d.fan !== undefined) document.getElementById('kitchen_fan').checked = !!d.fan;
+            if (d.mist !== undefined) document.getElementById('kitchen_mist').checked = !!d.mist;
+            if (d.ac !== undefined) document.getElementById('kitchen_ac').checked = !!d.ac;
+            if (d.setTemp !== undefined) {
+              document.getElementById('kitchen_set').value = d.setTemp;
+              document.getElementById('kitchen_set_val').textContent = d.setTemp + '°C';
+            }
+            if (d.mode) {
+              state.kitchenMode = d.mode;
+              highlightModeButtons('kitchen_modes', d.mode);
+            }
+            const gasEl = document.getElementById('kitchen_gas');
+            gasEl.textContent = d.gas ? '🚨 PHÁT HIỆN KHÓI/GAS' : '🛡️ Khí/Khói: An toàn';
+            gasEl.className = 'badge ' + (d.gas ? 'danger' : 'ok');
+            document.getElementById('kitchen_alert').classList.toggle('show', !!d.gas);
+          } else if (topic === 'smarthome/bath/status') {
+            if (d.temp !== undefined) document.getElementById('bath_temp').textContent = d.temp + '°C';
+            if (d.hum !== undefined) document.getElementById('bath_hum').textContent = d.hum + '%';
+            if (d.fan !== undefined) document.getElementById('bath_fan').checked = !!d.fan;
+            const pirEl = document.getElementById('bath_pir');
+            pirEl.textContent = d.pir ? '👤 Có người' : '👤 Phòng trống';
+            pirEl.className = 'badge ' + (d.pir ? 'ok' : '');
+          }
+        } catch (err) {
+          console.error('JSON parse error:', err);
+        }
+      });
+    }
+
+    function openSettings() {
+      const cfg = JSON.parse(localStorage.getItem('mqtt_cfg') || '{}');
+      document.getElementById('cfg_host').value = cfg.host || '';
+      document.getElementById('cfg_port').value = cfg.port || 8884;
+      document.getElementById('cfg_user').value = cfg.user || '';
+      document.getElementById('cfg_pass').value = cfg.pass || '';
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function saveSettings() {
+      const cfg = {
+        host: document.getElementById('cfg_host').value.trim(),
+        port: Number(document.getElementById('cfg_port').value) || 8884,
+        user: document.getElementById('cfg_user').value.trim(),
+        pass: document.getElementById('cfg_pass').value
+      };
+      localStorage.setItem('mqtt_cfg', JSON.stringify(cfg));
+      closeSettings();
+      connectMQTT();
+    }
+
+    // Khoi tao UI ban dau
+    renderScheduleUI('living');
+    renderBedroom();
+    renderScheduleUI('kitchen');
+    renderScheduleUI('bath');
+    connectMQTT();
+  </script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "appId": "com.smarthome.hvac",
+  "appName": "SmartHome HVAC",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
